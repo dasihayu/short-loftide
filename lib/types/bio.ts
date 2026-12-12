@@ -80,6 +80,7 @@ export interface ProductItem {
   description: string;
   highlights: string[];
   checkoutUrl: string;
+  deliveryUrl?: string;
   whatsappUrl?: string;
 }
 
@@ -227,4 +228,9 @@ export interface BioPageData {
     description: string;
   };
   showBranding?: boolean;
+  navPages?: {
+    slug: string;
+    label: string;
+    isHome: boolean;
+  }[];
 }
