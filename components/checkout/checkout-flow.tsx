@@ -73,7 +73,13 @@ export function CheckoutFlow({ product }: CheckoutFlowProps) {
 
   // Submission & Order state
   const [submitting, setSubmitting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [orderCode, setOrderCode] = useState("");
+  const [paymentReference, setPaymentReference] = useState<string | null>(null);
+  const [deliveryUrl, setDeliveryUrl] = useState<string>(
+    product.deliveryUrl || "https://loftide.com"
+  );
   const [secondsLeft, setSecondsLeft] = useState(15 * 60);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -129,20 +135,84 @@ export function CheckoutFlow({ product }: CheckoutFlowProps) {
     }
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !email.trim() || !whatsapp.trim()) return;
+    if (!fullName.trim() || !email.trim() || !whatsapp.trim() || submitting) {
+      return;
+    }
 
     setSubmitting(true);
-    // Simulasi pemanggilan API Loftide Checkout (POST /api/orders)
-    window.setTimeout(() => {
-      const randomNum = Math.floor(100000 + Math.random() * 900000);
-      setOrderCode(`LFT-${randomNum}`);
-      setSubmitting(false);
+    setSubmitError(null);
+
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_slug: product.slug,
+          customer_name: fullName.trim(),
+          customer_email: email.trim(),
+          customer_whatsapp: whatsapp.trim(),
+          notes: notes.trim() || null,
+          voucher_code: appliedVoucher?.code || null,
+          payment_method: isFree || pricing.total === 0 ? "free" : paymentMethod,
+          payment_channel:
+            paymentMethod === "va"
+              ? vaBank
+              : paymentMethod === "ewallet"
+              ? ewallet
+              : "QRIS",
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.message || "Gagal membuat pesanan.");
+      }
+
+      const orderData = json?.data ?? {};
+      setOrderCode(orderData.orderCode || `LFT-${Math.floor(100000 + Math.random() * 900000)}`);
+      setPaymentReference(orderData.paymentReference || null);
+      if (orderData.deliveryUrl) {
+        setDeliveryUrl(orderData.deliveryUrl);
+      }
       setSecondsLeft(15 * 60);
-      setStep(isFree || pricing.total === 0 ? "success" : "payment");
+      setStep(orderData.status === "paid" ? "success" : "payment");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }, 600);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Terjadi kesalahan saat memproses pesanan."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmPayment = async () => {
+    if (!orderCode || confirming) return;
+    setConfirming(true);
+    setSubmitError(null);
+
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderCode)}/confirm`, {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.message || "Gagal mengonfirmasi pembayaran.");
+      }
+      if (json?.data?.deliveryUrl) {
+        setDeliveryUrl(json.data.deliveryUrl);
+      }
+      setStep("success");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Gagal mengonfirmasi pembayaran."
+      );
+    } finally {
+      setConfirming(false);
+    }
   };
 
   const inputClassName =
@@ -541,6 +611,15 @@ export function CheckoutFlow({ product }: CheckoutFlowProps) {
               ) : null}
 
               {/* Price Breakdown */}
+              {submitError ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+                >
+                  {submitError}
+                </div>
+              ) : null}
+
               <section className="rounded-2xl border border-zinc-200/90 bg-zinc-50/70 p-4">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
                   Ringkasan Pembayaran
@@ -678,12 +757,15 @@ export function CheckoutFlow({ product }: CheckoutFlowProps) {
                     </p>
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
                       <span className="font-mono text-base font-bold tracking-wider text-zinc-950">
-                        {VA_NUMBERS[vaBank]}
+                        {paymentReference || VA_NUMBERS[vaBank]}
                       </span>
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopy("va", VA_NUMBERS[vaBank].replace(/\s/g, ""))
+                          handleCopy(
+                            "va",
+                            (paymentReference || VA_NUMBERS[vaBank]).replace(/\s/g, "")
+                          )
                         }
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800"
                       >
@@ -744,19 +826,34 @@ export function CheckoutFlow({ product }: CheckoutFlowProps) {
             </div>
 
             <div className="mt-6 space-y-2.5">
+              {submitError ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+                >
+                  {submitError}
+                </div>
+              ) : null}
               <button
                 type="button"
-                onClick={() => {
-                  setStep("success");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                disabled={confirming}
+                onClick={handleConfirmPayment}
+                className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Simulasi Pembayaran Berhasil</span>
+                {confirming ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Mengonfirmasi...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>Konfirmasi Pembayaran (Simulasi)</span>
+                  </>
+                )}
               </button>
               <p className="text-center text-[11px] text-zinc-400">
-                Mode preview tampilan — status bayar akan terverifikasi otomatis via API Loftide.
+                Terhubung langsung ke API Loftide — pesanan tersimpan di database Loftide.
               </p>
             </div>
           </div>
@@ -800,7 +897,7 @@ export function CheckoutFlow({ product }: CheckoutFlowProps) {
                 </div>
               </div>
               <a
-                href="https://loftide.com"
+                href={deliveryUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white transition hover:bg-emerald-700"
