@@ -31,7 +31,7 @@ export function ShareModal({ open, slug, profile, onClose }: ShareModalProps) {
   if (!open) return null;
 
   const pathSuffix = slug ? `/${slug}` : "";
-  const displayUrl = `short.loftide.id${pathSuffix}`;
+  const displayUrl = `short.loftide.com${pathSuffix}`;
   const shareUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}${pathSuffix}`

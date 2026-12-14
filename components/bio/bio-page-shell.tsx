@@ -30,7 +30,7 @@ export function BioPageShell({ data, isHome = false }: BioPageShellProps) {
   const patternStyle = useMemo(() => getBackgroundPatternStyle(theme), [theme]);
 
   const shortPath = data.slug ? `/${data.slug}` : "";
-  const shortDisplayUrl = `short.loftide.id${shortPath}`;
+  const shortDisplayUrl = `short.loftide.com${shortPath}`;
 
   return (
     <div
@@ -184,7 +184,7 @@ export function BioPageShell({ data, isHome = false }: BioPageShellProps) {
           Buka di HP
         </span>
         <span className="font-mono text-[10px] text-zinc-500">
-          {shortPath || "short.loftide.id"}
+          {shortPath || "short.loftide.com"}
         </span>
       </aside>
 
