@@ -39,6 +39,7 @@ import {
 interface BlockRendererProps {
   blocks: BioBlock[];
   theme: ThemeConfig;
+  sourceSlug?: string;
   onSelectProduct: (product: ProductItem) => void;
 }
 
@@ -207,19 +208,47 @@ function LinkCard({
 function NewsletterCard({
   block,
   theme,
+  sourceSlug,
 }: {
   block: NewsletterBlock;
   theme: ThemeConfig;
+  sourceSlug?: string;
 }) {
   const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const isGlass = theme.buttonStyle === "glass";
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    setSubmitted(true);
-    setEmail("");
+    if (!email.trim() || submitting) return;
+
+    setSubmitting(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          source_slug: sourceSlug || "home",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.message || "Gagal mendaftarkan email.");
+      }
+      setSubmitted(true);
+      setEmail("");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal mendaftarkan email."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -284,17 +313,21 @@ function NewsletterCard({
           />
           <button
             type="submit"
-            className="h-12 w-full shrink-0 cursor-pointer px-6 text-sm font-bold transition hover:opacity-90 sm:w-auto"
+            disabled={submitting}
+            className="h-12 w-full shrink-0 cursor-pointer px-6 text-sm font-bold transition hover:opacity-90 disabled:opacity-60 sm:w-auto"
             style={{
               backgroundColor: "var(--bio-accent)",
               color: "var(--bio-accent-text)",
               borderRadius: "12px",
             }}
           >
-            {block.buttonLabel ?? "Gabung"}
+            {submitting ? "Mengirim..." : block.buttonLabel ?? "Gabung"}
           </button>
         </form>
       )}
+      {errorMsg ? (
+        <p className="mt-2 text-xs font-medium text-rose-500">{errorMsg}</p>
+      ) : null}
     </div>
   );
 }
@@ -363,6 +396,7 @@ function FaqAccordion({ block, theme }: { block: FaqBlock; theme: ThemeConfig })
 export function BlockRenderer({
   blocks,
   theme,
+  sourceSlug,
   onSelectProduct,
 }: BlockRendererProps) {
   const isGlass = theme.buttonStyle === "glass";
@@ -810,7 +844,14 @@ export function BlockRenderer({
             );
 
           case "newsletter":
-            return <NewsletterCard key={block.id} block={block} theme={theme} />;
+            return (
+              <NewsletterCard
+                key={block.id}
+                block={block}
+                theme={theme}
+                sourceSlug={sourceSlug}
+              />
+            );
 
           case "faq":
             return <FaqAccordion key={block.id} block={block} theme={theme} />;

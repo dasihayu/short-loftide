@@ -97,6 +97,7 @@ export function BioPageShell({ data, isHome = false }: BioPageShellProps) {
             <BlockRenderer
               blocks={data.blocks}
               theme={theme}
+              sourceSlug={data.slug || "home"}
               onSelectProduct={setSelectedProduct}
             />
           </section>
@@ -105,12 +106,18 @@ export function BioPageShell({ data, isHome = false }: BioPageShellProps) {
           {data.showBranding !== false ? (
             <footer className="mt-10 flex flex-col items-center gap-2 pb-4 text-center">
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {[
-                  { href: "/", label: "Utama" },
-                  { href: "/promo", label: "Promo" },
-                  { href: "/produk", label: "Produk" },
-                  { href: "/launch", label: "Launch" },
-                ].map((navItem) => {
+                {(
+                  data.navPages && data.navPages.length > 0
+                    ? data.navPages.map((p) => ({
+                        href: p.isHome || !p.slug ? "/" : `/${p.slug}`,
+                        label: p.label,
+                      }))
+                    : [
+                        { href: "/", label: "Utama" },
+                        { href: "/promo", label: "Promo" },
+                        { href: "/launch", label: "Launch" },
+                      ]
+                ).map((navItem) => {
                   const isCurrent =
                     (navItem.href === "/" && isHome) ||
                     navItem.href === shortPath;
